@@ -92,10 +92,27 @@ DOCUMENT_SPECS: dict[str, dict[str, Any]] = {
         "sections": [],
         "mermaid": False,
     },
+    "docs/06_reflection.md": {
+        "frontmatter": ["doc", "stage", "team", "updated", "authors"],
+        "sections": [
+            "Ссылка на отзыв",
+            "Реестр замечаний",
+            "Обновлённые риски",
+        ],
+        "mermaid": False,
+    },
 }
 
 OPTIONAL_TEAM_FILES = ("docs/05_glossary.md",)
-REQUIRED_TEAM_FILES = tuple(path for path in DOCUMENT_SPECS if path not in OPTIONAL_TEAM_FILES)
+# Итоговый документ заключительного этапа. Его отсутствие до кросс-аудита —
+# норма, поэтому оно не даёт предупреждения; если файл есть, он проверяется
+# на структуру и, когда его коснулся Pull Request, на отсутствие заготовок.
+FINAL_TEAM_FILES = ("docs/06_reflection.md",)
+REQUIRED_TEAM_FILES = tuple(
+    path
+    for path in DOCUMENT_SPECS
+    if path not in OPTIONAL_TEAM_FILES and path not in FINAL_TEAM_FILES
+)
 REQUIRED_TEAM_PATHS = (*REQUIRED_TEAM_FILES, "data/meta.yml", "README.md")
 
 # Порядок сдачи этапов. Документ, который команда начала, тянет за собой все
@@ -795,13 +812,12 @@ def check_meta(root: Path, report: Report, profile: Profile) -> None:
             report.add("error", "meta.member", "data/meta.yml", f"участник {index}: нет `login`")
         else:
             logins.append(login)
-        if not isinstance(member.get("name"), str) or not str(member.get("name")).strip():
-            report.add(
-                "warning",
-                "meta.member_name",
-                "data/meta.yml",
-                f"участник {index}: не заполнено `name`, команда не попадёт в состав на витрине",
-            )
+        # `name` здесь не проверяется намеренно: блок `members` перезаписывается
+        # по заявке, имя в нём всегда пустое, а имя участника пишется в таблице
+        # состава README и оттуда попадает на витрину. Проверка, требовавшая
+        # заполнить `name` в файле, который пульт стирает, предупреждала четыре
+        # раза на каждую команду и была ложной — состав на витрине при этом был.
+        # Отсутствие имени в README ловит `readme.roster.name`.
         if not isinstance(role, str) or not role.strip():
             report.add("error", "meta.member", "data/meta.yml", f"участник {index}: нет `role`")
         else:
@@ -1013,6 +1029,9 @@ def validate(root: Path, profile: Profile, enforced: frozenset[str] | None = Non
                 check_document(root, report, relative, profile, relative in in_force)
             else:
                 report.add("warning", "file.optional", relative, "необязательный файл отсутствует")
+        for relative in FINAL_TEAM_FILES:
+            if (root / relative).is_file():
+                check_document(root, report, relative, profile, relative in in_force)
         check_meta(root, report, profile)
         check_readme_roster(root, report, profile)
         return report
